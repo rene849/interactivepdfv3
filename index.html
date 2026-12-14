@@ -264,15 +264,15 @@ body{overflow:visible;}
 .ev-desc.is-scroll{
   overflow-y:scroll;
   overflow-x:hidden;
-  padding-right:14px;
-  padding-bottom:18px;
+  padding:2px 14px 24px 4px;
+  margin-left:-4px;
   scrollbar-gutter:stable;
 }
 .ev-desc.is-scroll::-webkit-scrollbar{width:13px;}
 .ev-desc.is-scroll::-webkit-scrollbar-track{background:#fcfcfc;}
 .ev-desc.is-scroll::-webkit-scrollbar-thumb{background:#8b8b8b;border-radius:7px;border:2px solid #fcfcfc;}
 @supports (-moz-appearance:none){.ev-desc.is-scroll{scrollbar-width:auto;scrollbar-color:#8b8b8b #fcfcfc;}}
-.ev-desc.is-scroll:focus-visible{outline:3px solid var(--red);outline-offset:4px;border-radius:4px;}
+.ev-desc.is-scroll:focus-visible{outline:3px solid var(--red);outline-offset:1px;border-radius:4px;}
 
 .ev-illo{display:flex;justify-content:center;align-items:center;
   align-self:center; /* vertically centre the artwork in the space between the header rule and the timeline */}
@@ -1683,20 +1683,21 @@ function fitScreens(){
     yr.textContent=m.year; ti.textContent=m.title; setParas(de,m.desc);
     return Math.ceil(ev.getBoundingClientRect().height);
   });
-  /* 2. fixed frame budget: long events get a scrollable box up to the full available height (matching artwork) */
-  var Ht=Math.min(base,cap);
+  /* 2. fixed frame budget: long events get a scrollable box filling the available frame height */
+  var Ht=Math.max(max, Math.min(base,cap));
   var lineH=parseFloat(getComputedStyle(de).lineHeight)||24;
   evScrollH={};
   MS.forEach(function(m,i){
     if(nat[i]<=Ht){ max=Math.max(max,nat[i]); return; }
     yr.textContent=m.year; ti.textContent=m.title; setParas(de,m.desc);
     de.classList.add('is-scroll');
-    /* Compute exact remaining height budget for #evDesc inside Ht (reclaiming space up to the artwork height on short frames) */
+    /* Compute exact remaining height budget for #evDesc inside Ht */
     de.style.maxHeight='0px';
     var chromeH=Math.ceil(ev.getBoundingClientRect().height);
-    var avail=Math.max(Math.round(lineH*6), Ht - chromeH - 4);
-    var lines=Math.max(6, Math.floor(avail / lineH));
-    var boxH=Math.round(lines * lineH);
+    var minLines=7;
+    var avail=Math.max(Math.round(lineH*minLines), Ht - chromeH - 8);
+    var lines=Math.max(minLines, Math.floor(avail / lineH));
+    var boxH=Math.round(lines * lineH) + 8;
     de.style.maxHeight=boxH+'px';
     var hAt=Math.ceil(ev.getBoundingClientRect().height);
     evScrollH[m.id]=boxH;
@@ -1807,12 +1808,11 @@ function focusHeading(id){
   h.setAttribute('tabindex','-1');
   try{ h.focus({preventScroll:true}); }catch(e){ h.focus(); }
 }
-function selectEvent(id){
+function selectEvent(id, keepTimelineFocus){
   var m=MS.find(function(x){return x.id===id;});
   if(!m) return;
   var isSame = (currentId===id);
-  var fromIntroTl = document.activeElement && document.activeElement.closest && !!document.activeElement.closest('#introTrack');
-  var fromEventTl = document.activeElement && document.activeElement.closest && !!document.activeElement.closest('#eventTrack');
+  var fromTl = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('tl-btn');
   currentId=id; visited[id]=true;
 
   var evText=document.getElementById('evText');
@@ -1831,18 +1831,18 @@ function selectEvent(id){
     sizeIlloToAsset('evIlloInner', m.asset);
     evText.style.opacity='1'; evIllo.style.opacity='1';
     /* Focus order:
-       - If triggered from the intro timeline (or programmatically), move focus to the event heading (#evTitle)
-         so the next Tab lands directly on the scrollable description (#evDesc) when it overflows, and then onto the timeline.
-       - If the learner is stepping through the event timeline itself (#eventTrack), keep focus on the active step
-         and announce the updated event so keyboard/arrow-key navigation across milestones stays seamless. */
-    if(fromEventTl){
+       - When stepping with ArrowLeft/ArrowRight along the timeline strip (keepTimelineFocus), keep focus on the active
+         timeline button so keyboard users can scan milestones smoothly.
+       - Otherwise (clicking or pressing Enter/Space on any timeline button), move focus to the event heading (#evTitle)
+         so the very next Tab enters the scrollable description (#evDesc) when it overflows, and then proceeds to the timeline. */
+    if(keepTimelineFocus){
       var nb=document.getElementById('tl-eventTrack-'+id);
       if(nb && document.activeElement!==nb){ try{ nb.focus({preventScroll:true}); }catch(e){ nb.focus(); } }
       announce(m.year+': '+m.title);
     } else {
       var eh=document.getElementById('evTitle');
       if(eh){ eh.setAttribute('tabindex','-1'); try{ eh.focus({preventScroll:true}); }catch(e){ eh.focus(); } }
-      if(fromIntroTl) announce(m.year+': '+m.title);
+      if(fromTl) announce(m.year+': '+m.title);
     }
   }, isSame ? 0 : 200);
 }
@@ -1952,10 +1952,10 @@ document.addEventListener('keydown',function(e){
   var idx=MS.findIndex(function(m){return m.id===currentId;});
   if(e.key==='ArrowRight'||e.key==='ArrowDown'){
     e.preventDefault();
-    if(idx<MS.length-1) selectEvent(MS[idx+1].id);
+    if(idx<MS.length-1) selectEvent(MS[idx+1].id, !!onTimeline);
   } else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){
     e.preventDefault();
-    if(idx>0) selectEvent(MS[idx-1].id);
+    if(idx>0) selectEvent(MS[idx-1].id, !!onTimeline);
   }
 });
 
