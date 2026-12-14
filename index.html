@@ -246,10 +246,26 @@ body{overflow:visible;}
 .ev-desc p,.acc-desc p{margin:0 0 .6em;}
 .ev-desc p:last-child,.acc-desc p:last-child{margin-bottom:0;}
 /* Long events: fixed-height scrollable region with always-visible grey scrollbar matching bibliography */
+.ev-desc-wrap{position:relative;}
+.ev-desc-wrap.has-scroll::after{
+  content:'';
+  position:absolute;
+  left:0;
+  right:18px;
+  bottom:0;
+  height:36px;
+  background:linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0.96));
+  pointer-events:none;
+  opacity:1;
+  transition:opacity .18s ease;
+}
+.ev-desc-wrap.has-scroll.at-end::after{opacity:0;}
+@media (forced-colors:active){.ev-desc-wrap.has-scroll::after{display:none;}}
 .ev-desc.is-scroll{
   overflow-y:scroll;
   overflow-x:hidden;
   padding-right:14px;
+  padding-bottom:18px;
   scrollbar-gutter:stable;
 }
 .ev-desc.is-scroll::-webkit-scrollbar{width:13px;}
@@ -870,7 +886,9 @@ html.embedded.settling,html.embedded.settling body{overflow:hidden !important;}
             <h2 class="ev-title" id="evTitle"></h2>
           </div>
           <div class="ev-rule" aria-hidden="true"></div>
-          <div class="ev-desc" id="evDesc"></div>
+          <div class="ev-desc-wrap" id="evDescWrap">
+            <div class="ev-desc" id="evDesc"></div>
+          </div>
         </div>
         <div class="ev-illo fade" id="evIllo" aria-hidden="true">
           <div class="ev-illo-inner" id="evIlloInner"></div>
@@ -1572,10 +1590,22 @@ window.addEventListener('message',function(e){
   if(Math.abs(v-(CE_VP||0))<24){ if(window._ceViewportKnown) window._ceViewportKnown(); return; }
   CE_VP=v; clearTimeout(_fitTimer); _fitTimer=setTimeout(function(){ fitScreens(); if(window._ceViewportKnown) window._ceViewportKnown(); },first?0:120);
 });
-/* Scrollable description box for long events: keeps all text in the DOM for screen readers
-   and only becomes a keyboard tab stop (tabindex="0" + role="region") when it actually overflows. */
-function applyEvScroll(){
+/* Scrollable description box for long events: keeps all text in the DOM for screen readers,
+   adds a bottom fade cue that clears at the bottom of the scroll, and only becomes a keyboard
+   tab stop (tabindex="0" + role="region") when it actually overflows. */
+function updateEvScrollFade(){
+  var de=document.getElementById('evDesc'), wrap=document.getElementById('evDescWrap');
+  if(!de || !wrap) return;
+  if(!wrap.classList.contains('has-scroll')){ wrap.classList.remove('at-end'); return; }
+  var atEnd = (de.scrollTop + de.clientHeight >= de.scrollHeight - 4);
+  wrap.classList.toggle('at-end', atEnd);
+}
+(function(){
   var de=document.getElementById('evDesc');
+  if(de) de.addEventListener('scroll', updateEvScrollFade, {passive:true});
+})();
+function applyEvScroll(){
+  var de=document.getElementById('evDesc'), wrap=document.getElementById('evDescWrap');
   if(!de) return;
   var sr=document.getElementById('evDescSr');
   if(sr) sr.remove();
@@ -1584,6 +1614,7 @@ function applyEvScroll(){
   var m=MS.find(function(x){return x.id===currentId;});
   if(!px){
     de.classList.remove('is-scroll');
+    if(wrap){ wrap.classList.remove('has-scroll','at-end'); }
     de.style.maxHeight='';
     de.removeAttribute('tabindex');
     de.removeAttribute('role');
@@ -1597,8 +1628,10 @@ function applyEvScroll(){
     de.setAttribute('tabindex','0');
     de.setAttribute('role','region');
     de.setAttribute('aria-label','Description: '+(m?m.title:'Event details'));
+    if(wrap){ wrap.classList.add('has-scroll'); updateEvScrollFade(); }
   } else {
     de.classList.remove('is-scroll');
+    if(wrap){ wrap.classList.remove('has-scroll','at-end'); }
     de.style.maxHeight='';
     de.removeAttribute('tabindex');
     de.removeAttribute('role');
@@ -1672,7 +1705,8 @@ function fitScreens(){
   });
   yr.textContent=oy; ti.textContent=ot; de.innerHTML=od;
   if(wb) wb.classList.toggle('long', !!wasLong);
-  if(oc) de.classList.add('is-scroll'); de.style.maxHeight=om;
+  if(oc) de.classList.add('is-scroll'); else de.classList.remove('is-scroll');
+  de.style.maxHeight=om;
   els.forEach(function(el,i){ if(!was[i]) el.classList.remove('is-active'); el.style.minHeight=''; });
   root.style.setProperty('--screen-min', Math.ceil(max)+'px');
   applyEvScroll();
@@ -1776,12 +1810,17 @@ function focusHeading(id){
 function selectEvent(id){
   var m=MS.find(function(x){return x.id===id;});
   if(!m) return;
-  var wasTl = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('tl-btn');
+  var isSame = (currentId===id);
+  var fromIntroTl = document.activeElement && document.activeElement.closest && !!document.activeElement.closest('#introTrack');
+  var fromEventTl = document.activeElement && document.activeElement.closest && !!document.activeElement.closest('#eventTrack');
   currentId=id; visited[id]=true;
 
   var evText=document.getElementById('evText');
   var evIllo=document.getElementById('evIllo');
   evText.style.opacity='0'; evIllo.style.opacity='0';
+
+  show('event');
+  setActive(id);
 
   setTimeout(function(){
     document.getElementById('evYear').textContent=m.year;
@@ -1791,17 +1830,21 @@ function selectEvent(id){
     injectClear('evIlloInner', m.asset);       // FIX: clear before inject
     sizeIlloToAsset('evIlloInner', m.asset);
     evText.style.opacity='1'; evIllo.style.opacity='1';
-    setActive(id);
-    show('event');
-    /* short announcement only: the learner reads the description themselves (no automatic full read-out) */
-    if(wasTl){ announce(m.year+': '+m.title); }
-    else { var eh=document.getElementById('evTitle'); if(eh){ eh.setAttribute('tabindex','-1'); try{ eh.focus({preventScroll:true}); }catch(e){ eh.focus(); } } }
-  }, currentId===id ? 0 : 200);
-
-  show('event');
-  setActive(id);
-  /* the intro timeline disappears when the event screen opens: keep keyboard focus on the same step */
-  if(wasTl){ var nb=document.getElementById('tl-eventTrack-'+id); if(nb){ try{ nb.focus({preventScroll:true}); }catch(e){ nb.focus(); } } }
+    /* Focus order:
+       - If triggered from the intro timeline (or programmatically), move focus to the event heading (#evTitle)
+         so the next Tab lands directly on the scrollable description (#evDesc) when it overflows, and then onto the timeline.
+       - If the learner is stepping through the event timeline itself (#eventTrack), keep focus on the active step
+         and announce the updated event so keyboard/arrow-key navigation across milestones stays seamless. */
+    if(fromEventTl){
+      var nb=document.getElementById('tl-eventTrack-'+id);
+      if(nb && document.activeElement!==nb){ try{ nb.focus({preventScroll:true}); }catch(e){ nb.focus(); } }
+      announce(m.year+': '+m.title);
+    } else {
+      var eh=document.getElementById('evTitle');
+      if(eh){ eh.setAttribute('tabindex','-1'); try{ eh.focus({preventScroll:true}); }catch(e){ eh.focus(); } }
+      if(fromIntroTl) announce(m.year+': '+m.title);
+    }
+  }, isSame ? 0 : 200);
 }
 
 /* ── Navigation ──────────────────────────────────────────────── */
