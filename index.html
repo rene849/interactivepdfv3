@@ -636,7 +636,7 @@ body{overflow:visible;}
   #cover .btn-start{width:100%;height:47px;margin-top:0;}
 }
 /* ── Whole-interaction frame: brand Offset shadow (Small), 8px radius ─── */
-body{margin:8px !important;border-radius:8px;box-shadow:var(--mb-shadow-frame);position:relative;}
+body{margin:12px !important;border-radius:8px;box-shadow:var(--mb-shadow-frame);position:relative;}
 /* Phones: the page always reserves its scrollbar, so text width (and therefore
    height) cannot change when the content length changes — this stops the
    scrollbar-driven width/height loop that made headings twitch. */
@@ -685,7 +685,7 @@ body{margin:8px !important;border-radius:8px;box-shadow:var(--mb-shadow-frame);p
 
 /* ── FRAME WIDTH: standard 1120px card for all modules; fluid below that ── */
 /* min() keeps an 8px gutter either side at every width, so the frame's drop shadow is never cut off by the iframe edge */
-body{max-width:min(var(--frame-max,1120px), calc(100% - 16px));margin:8px auto !important;}
+body{max-width:min(var(--frame-max,1120px), calc(100% - 24px));margin:12px auto !important;}
 /* EVENT HEADING: year on the left, title beside it (wrapping to two lines if long) instead of dropping under the year */
 @media(min-width:691px){.ev-head{flex-wrap:nowrap;align-items:baseline;align-items:last baseline;}.ev-title{flex:1 1 0;min-width:0;}}
 /* long descriptions: 75% text / 25% image */
@@ -2000,7 +2000,7 @@ document.addEventListener('keydown',function(e){
     requestAnimationFrame(function(){ queued = false; _report(); });
   }
   function _report(force){
-    var h = Math.ceil(document.body.getBoundingClientRect().height) + 4;   /* same as M5: the Moodle snippet adds the 20px shadow buffer */
+    var h = Math.ceil(document.body.getBoundingClientRect().height) + 12;  /* 12px top margin + 12px bottom + Moodle snippet's 20px buffer = 32px total clearance, matching Poll */
     if (force !== true && Math.abs(h - lastSent) <= 2) return;
     lastSent = h;
     window.parent.postMessage({ type:'resize', app:'ce-interactive', height:h }, '*');
